@@ -26,7 +26,7 @@ import (
 	"github.com/wrouesnel/p2cli/version"
 
 	"github.com/alecthomas/kong"
-	"github.com/flosch/pongo2/v6"
+	"github.com/flosch/pongo2/v8"
 	"github.com/pkg/errors"
 	"github.com/samber/lo"
 	"github.com/wrouesnel/p2cli/pkg/errdefs"
@@ -231,48 +231,50 @@ func Entrypoint(args LaunchArgs) int {
 		}
 	}
 
+	// Filters are registered on each template set as it is created.
+	filters := map[string]pongo2.FilterFunction{}
+
 	// Register custom filter functions.
 	if options.CustomFilterNoops {
 		for filter, spec := range customFilters {
-			_ = pongo2.RegisterFilter(filter, spec.NoopFunc)
+			filters[filter] = spec.NoopFunc
 		}
 	} else if options.CustomFilters != "" {
-		for _, filter := range strings.Split(options.CustomFilters, ",") {
+		for filter := range strings.SplitSeq(options.CustomFilters, ",") {
 			spec, found := customFilters[filter]
 			if !found {
 				logger.Error("This version of p2 does not support the specified custom filter", zap.String("filter_name", filter))
 				return 1
 			}
 
-			_ = pongo2.RegisterFilter(filter, spec.FilterFunc)
+			filters[filter] = spec.FilterFunc
 		}
 	}
 
 	// filterSet is passed to executeTemplate so it can vary parameters within the filter space as it goes.
 	filterSet := templating.FilterSet{OutputFileName: "", Chown: os.Chown, Chmod: os.Chmod}
 
-	// Register the default custom filters. These are replaced each file execution later, but we
-	// need the names in-scope here.
-	_ = pongo2.RegisterFilter("SetOwner", filterSet.FilterSetOwner)
-	_ = pongo2.RegisterFilter("SetGroup", filterSet.FilterSetGroup)
-	_ = pongo2.RegisterFilter("SetMode", filterSet.FilterSetMode)
+	// The file attribute filters act on filterSet, which is updated for each file executed.
+	filters["SetOwner"] = filterSet.FilterSetOwner
+	filters["SetGroup"] = filterSet.FilterSetGroup
+	filters["SetMode"] = filterSet.FilterSetMode
 
 	// Standard suite of custom helpers
-	_ = pongo2.RegisterFilter("indent", filterSet.FilterIndent)
-	_ = pongo2.RegisterFilter("replace", filterSet.FilterReplace)
+	filters["indent"] = filterSet.FilterIndent
+	filters["replace"] = filterSet.FilterReplace
 
-	_ = pongo2.RegisterFilter("to_json", filterSet.FilterToJSON)
-	_ = pongo2.RegisterFilter("to_yaml", filterSet.FilterToYAML)
-	_ = pongo2.RegisterFilter("to_toml", filterSet.FilterToTOML)
+	filters["to_json"] = filterSet.FilterToJSON
+	filters["to_yaml"] = filterSet.FilterToYAML
+	filters["to_toml"] = filterSet.FilterToTOML
 
-	_ = pongo2.RegisterFilter("to_base64", filterSet.FilterToBase64)
-	_ = pongo2.RegisterFilter("from_base64", filterSet.FilterFromBase64)
+	filters["to_base64"] = filterSet.FilterToBase64
+	filters["from_base64"] = filterSet.FilterFromBase64
 
-	_ = pongo2.RegisterFilter("string", filterSet.FilterString)
-	_ = pongo2.RegisterFilter("bytes", filterSet.FilterBytes)
+	filters["string"] = filterSet.FilterString
+	filters["bytes"] = filterSet.FilterBytes
 
-	_ = pongo2.RegisterFilter("to_gzip", filterSet.FilterToGzip)
-	_ = pongo2.RegisterFilter("from_gzip", filterSet.FilterFromGzip)
+	filters["to_gzip"] = filterSet.FilterToGzip
+	filters["from_gzip"] = filterSet.FilterFromGzip
 
 	// Determine mode of operations
 	var fileFormat SupportedType
@@ -316,14 +318,14 @@ func Entrypoint(args LaunchArgs) int {
 	}
 
 	// Get the input context
-	inputData := make(map[string]interface{})
+	inputData := make(map[string]any)
 
 	switch fileFormat {
 	case TypeEnv:
 		if options.IncludeEnv {
 			logger.Warn("--include-env has no effect when data source is already the environment")
 		}
-		err = func(inputData map[string]interface{}) error {
+		err = func(inputData map[string]any) error {
 			//nolint:nestif
 			if inputSource != SourceEnv {
 				rawInput, err := readRawInput(args.Env, args.StdIn, options.DataFile, inputSource)
@@ -405,7 +407,7 @@ func Entrypoint(args LaunchArgs) int {
 
 	if options.InputRootKey != "" {
 		oldInputData := inputData
-		inputData = make(map[string]interface{})
+		inputData = make(map[string]any)
 		inputData[options.InputRootKey] = oldInputData
 	}
 
@@ -413,9 +415,7 @@ func Entrypoint(args LaunchArgs) int {
 		_, _ = fmt.Fprintln(args.StdErr, inputData)
 	}
 
-	if !options.Autoescape {
-		pongo2.SetAutoescape(false)
-	}
+	setOptions := templating.SetOptions{Filters: filters, Autoescape: options.Autoescape}
 
 	// Load all templates and their relative paths
 	templates := make(map[string]*templating.LoadedTemplate)
@@ -461,7 +461,7 @@ func Entrypoint(args LaunchArgs) int {
 			}
 			if included {
 				logger.Debug("Template file", zap.String("template_file", relPath))
-				tmpl = templating.LoadTemplate(path)
+				tmpl = templating.LoadTemplate(path, setOptions)
 			} else {
 				logger.Debug("Copying file", zap.String("file", relPath))
 				tmpl = templating.LoadRaw(path)
@@ -508,7 +508,7 @@ func Entrypoint(args LaunchArgs) int {
 		}
 	} else {
 		// Just load the template as the output file
-		tmpl := templating.LoadTemplate(options.TemplateFile)
+		tmpl := templating.LoadTemplate(options.TemplateFile, setOptions)
 		if tmpl == nil {
 			logger.Error("Error loading template:", zap.String("template_file", options.TemplateFile))
 			return 1

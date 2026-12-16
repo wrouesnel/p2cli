@@ -3,7 +3,7 @@ package templating
 import (
 	"io"
 
-	"github.com/flosch/pongo2/v6"
+	"github.com/flosch/pongo2/v8"
 	"github.com/pkg/errors"
 )
 

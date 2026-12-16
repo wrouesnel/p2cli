@@ -12,7 +12,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/flosch/pongo2/v6"
+	"github.com/flosch/pongo2/v8"
 	"github.com/pelletier/go-toml"
 	"gopkg.in/yaml.v2"
 )
@@ -38,9 +38,9 @@ type FilterSet struct {
 	Chmod          func(name string, mode os.FileMode) error
 }
 
-func (fs *FilterSet) FilterSetOwner(in *pongo2.Value, param *pongo2.Value) (*pongo2.Value, *pongo2.Error) {
+func (fs *FilterSet) FilterSetOwner(in *pongo2.Value, param *pongo2.Value) (*pongo2.Value, error) {
 	if fs.OutputFileName == StdOutVal {
-		return nil, nil
+		return pongo2.AsValue(""), nil
 	}
 
 	var uid int
@@ -79,9 +79,9 @@ func (fs *FilterSet) FilterSetOwner(in *pongo2.Value, param *pongo2.Value) (*pon
 	return pongo2.AsValue(""), nil
 }
 
-func (fs *FilterSet) FilterSetGroup(in *pongo2.Value, param *pongo2.Value) (*pongo2.Value, *pongo2.Error) {
+func (fs *FilterSet) FilterSetGroup(in *pongo2.Value, param *pongo2.Value) (*pongo2.Value, error) {
 	if fs.OutputFileName == StdOutVal {
-		return nil, nil
+		return pongo2.AsValue(""), nil
 	}
 
 	var gid int
@@ -120,9 +120,9 @@ func (fs *FilterSet) FilterSetGroup(in *pongo2.Value, param *pongo2.Value) (*pon
 	return pongo2.AsValue(""), nil
 }
 
-func (fs *FilterSet) FilterSetMode(in *pongo2.Value, param *pongo2.Value) (*pongo2.Value, *pongo2.Error) {
+func (fs *FilterSet) FilterSetMode(in *pongo2.Value, param *pongo2.Value) (*pongo2.Value, error) {
 	if fs.OutputFileName == StdOutVal {
-		return nil, nil
+		return pongo2.AsValue(""), nil
 	}
 
 	var mode os.FileMode
@@ -154,7 +154,7 @@ func (fs *FilterSet) FilterSetMode(in *pongo2.Value, param *pongo2.Value) (*pong
 	return pongo2.AsValue(""), nil
 }
 
-func (fs *FilterSet) FilterIndent(in *pongo2.Value, param *pongo2.Value) (*pongo2.Value, *pongo2.Error) {
+func (fs *FilterSet) FilterIndent(in *pongo2.Value, param *pongo2.Value) (*pongo2.Value, error) {
 	if !in.IsString() {
 		return nil, &pongo2.Error{
 			Sender:    "filter:Indent",
@@ -185,7 +185,7 @@ func (fs *FilterSet) FilterIndent(in *pongo2.Value, param *pongo2.Value) (*pongo
 }
 
 //nolint:mnd
-func (fs *FilterSet) FilterReplace(in *pongo2.Value, param *pongo2.Value) (*pongo2.Value, *pongo2.Error) {
+func (fs *FilterSet) FilterReplace(in *pongo2.Value, param *pongo2.Value) (*pongo2.Value, error) {
 	if !in.IsString() {
 		return nil, &pongo2.Error{
 			Sender:    "filter:Replace",
@@ -269,7 +269,7 @@ func (fs *FilterSet) FilterReplace(in *pongo2.Value, param *pongo2.Value) (*pong
 	return pongo2.AsValue(result), nil
 }
 
-func (fs *FilterSet) FilterToJSON(in *pongo2.Value, param *pongo2.Value) (*pongo2.Value, *pongo2.Error) {
+func (fs *FilterSet) FilterToJSON(in *pongo2.Value, param *pongo2.Value) (*pongo2.Value, error) {
 	intf := in.Interface()
 
 	useIndent := true
@@ -304,7 +304,7 @@ func (fs *FilterSet) FilterToJSON(in *pongo2.Value, param *pongo2.Value) (*pongo
 	return pongo2.AsValue(string(b)), nil
 }
 
-func (fs *FilterSet) FilterToYAML(in *pongo2.Value, param *pongo2.Value) (*pongo2.Value, *pongo2.Error) {
+func (fs *FilterSet) FilterToYAML(in *pongo2.Value, param *pongo2.Value) (*pongo2.Value, error) {
 	intf := in.Interface()
 
 	b, err := yaml.Marshal(intf)
@@ -317,7 +317,7 @@ func (fs *FilterSet) FilterToYAML(in *pongo2.Value, param *pongo2.Value) (*pongo
 	return pongo2.AsValue(string(b)), nil
 }
 
-func (fs *FilterSet) FilterToTOML(in *pongo2.Value, param *pongo2.Value) (*pongo2.Value, *pongo2.Error) {
+func (fs *FilterSet) FilterToTOML(in *pongo2.Value, param *pongo2.Value) (*pongo2.Value, error) {
 	intf := in.Interface()
 
 	b, err := toml.Marshal(intf)
@@ -330,7 +330,7 @@ func (fs *FilterSet) FilterToTOML(in *pongo2.Value, param *pongo2.Value) (*pongo
 	return pongo2.AsValue(string(b)), nil
 }
 
-func (fs *FilterSet) FilterToBase64(in *pongo2.Value, param *pongo2.Value) (*pongo2.Value, *pongo2.Error) {
+func (fs *FilterSet) FilterToBase64(in *pongo2.Value, param *pongo2.Value) (*pongo2.Value, error) {
 	if in.IsString() {
 		// encode string
 		return pongo2.AsValue(base64.StdEncoding.EncodeToString([]byte(in.String()))), nil
@@ -349,7 +349,7 @@ func (fs *FilterSet) FilterToBase64(in *pongo2.Value, param *pongo2.Value) (*pon
 	return pongo2.AsValue(base64.StdEncoding.EncodeToString(b)), nil
 }
 
-func (fs *FilterSet) FilterFromBase64(in *pongo2.Value, param *pongo2.Value) (*pongo2.Value, *pongo2.Error) {
+func (fs *FilterSet) FilterFromBase64(in *pongo2.Value, param *pongo2.Value) (*pongo2.Value, error) {
 	if !in.IsString() {
 		return nil, &pongo2.Error{
 			Sender:    "filter:FromBase64",
@@ -369,7 +369,7 @@ func (fs *FilterSet) FilterFromBase64(in *pongo2.Value, param *pongo2.Value) (*p
 	return pongo2.AsValue(output), nil
 }
 
-func (fs *FilterSet) FilterString(in *pongo2.Value, param *pongo2.Value) (*pongo2.Value, *pongo2.Error) {
+func (fs *FilterSet) FilterString(in *pongo2.Value, param *pongo2.Value) (*pongo2.Value, error) {
 	if in.IsString() {
 		return pongo2.AsValue(in.String()), nil
 	}
@@ -386,7 +386,7 @@ func (fs *FilterSet) FilterString(in *pongo2.Value, param *pongo2.Value) (*pongo
 	return pongo2.AsValue(string(byteData)), nil
 }
 
-func (fs *FilterSet) FilterBytes(in *pongo2.Value, param *pongo2.Value) (*pongo2.Value, *pongo2.Error) {
+func (fs *FilterSet) FilterBytes(in *pongo2.Value, param *pongo2.Value) (*pongo2.Value, error) {
 	if in.IsString() {
 		return pongo2.AsValue([]byte(in.String())), nil
 	}
@@ -404,7 +404,7 @@ func (fs *FilterSet) FilterBytes(in *pongo2.Value, param *pongo2.Value) (*pongo2
 	return pongo2.AsValue(b), nil
 }
 
-func (fs *FilterSet) FilterToGzip(in *pongo2.Value, param *pongo2.Value) (*pongo2.Value, *pongo2.Error) {
+func (fs *FilterSet) FilterToGzip(in *pongo2.Value, param *pongo2.Value) (*pongo2.Value, error) {
 	level := 9
 	if param.IsInteger() {
 		level = param.Integer()
@@ -447,7 +447,7 @@ func (fs *FilterSet) FilterToGzip(in *pongo2.Value, param *pongo2.Value) (*pongo
 	return pongo2.AsValue(buf.Bytes()), nil
 }
 
-func (fs *FilterSet) FilterFromGzip(in *pongo2.Value, param *pongo2.Value) (*pongo2.Value, *pongo2.Error) {
+func (fs *FilterSet) FilterFromGzip(in *pongo2.Value, param *pongo2.Value) (*pongo2.Value, error) {
 	intf := in.Interface()
 	b, ok := intf.([]byte)
 

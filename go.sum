@@ -7,8 +7,8 @@ github.com/alecthomas/repr v0.5.2/go.mod h1:Fr0507jx4eOXV7AlPV6AVZLYrLIuIeSOWtW5
 github.com/creack/pty v1.1.9/go.mod h1:oKZEueFk5CKHvIhNR5MUki03XCEU+Q6VDXinZuGJ33E=
 github.com/davecgh/go-spew v1.1.1 h1:vj9j/u1bqnvCEfJOwUhtlOARqs3+rkHYY13jYWTU97c=
 github.com/davecgh/go-spew v1.1.1/go.mod h1:J7Y8YcW2NihsgmVo/mv3lAwl/skON4iLHjSsI+c5H38=
-github.com/flosch/pongo2/v6 v6.0.1-0.20230411124213-c84aecb5fa79 h1:t8V7Vr867xLh3FDoEmcqRhVeKn+mRXC0dS4AhIbNxko=
-github.com/flosch/pongo2/v6 v6.0.1-0.20230411124213-c84aecb5fa79/go.mod h1:hdFHt6Ygfap9bzf5cKFNw8q8nsuzjh0ONdE1texQckU=
+github.com/flosch/pongo2/v8 v8.0.1 h1:/Nxcg3gpNXYawlF/Ddmz3FR9Lvmk2L/dSGH63OAx3cQ=
+github.com/flosch/pongo2/v8 v8.0.1/go.mod h1:1Mq3SBbFwCz1DHoeYV9+74jHKQUlhExEmT66EiAekqg=
 github.com/hexops/gotextdiff v1.0.3 h1:gitA9+qJrrTCsiCl7+kh75nPqQt1cx4ZkudSTLoUqJM=
 github.com/hexops/gotextdiff v1.0.3/go.mod h1:pSWU5MAI3yDq+fZBTazCSJysOMbxWL1BSow5/V2vxeg=
 github.com/integralist/go-findroot v0.0.0-20160518114804-ac90681525dc h1:4IZpk3M4m6ypx0IlRoEyEyY1gAdicWLMQ0NcG/gBnnA=

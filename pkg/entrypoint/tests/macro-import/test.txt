@@ -1,0 +1,3 @@
+begin
+{% import "common.tpl" outter_test %}{{ outter_test() }}
+end

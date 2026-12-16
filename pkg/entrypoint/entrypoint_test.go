@@ -2,6 +2,7 @@ package entrypoint_test
 
 import (
 	"archive/tar"
+	"bytes"
 	"fmt"
 	"io"
 	"os"
@@ -351,7 +352,7 @@ func (s *p2Integration) TestCustomFilters(c *C) {
 			StdOut: os.Stdout,
 			StdErr: os.Stderr,
 			Env:    lo.Must(envutil.FromEnvironment(os.Environ())),
-			Args:   []string{"-t", templateFile, "-i", emptyData, "--enable-filters=make_dirs"},
+			Args:   []string{"-t", templateFile, "-i", emptyData, "--enable-filters=make_dirs,write_file"},
 		}
 		exit := entrypoint.Entrypoint(entrypointArgs)
 		c.Assert(exit, Equals, 0, Commentf("Exit code for input %s != 0", emptyData))
@@ -566,4 +567,19 @@ func (s *p2Integration) TestDirectoryModeP2Variables(c *C) {
 	c.Assert(exit, Equals, 0)
 	c.Check(string(MustReadFile(path.Join(testOutputDir, "sub/vars.txt"))), Equals,
 		"name=vars.txt rel=sub/vars.txt reldir=sub\n")
+}
+
+// TestImportedMacroCallsSiblings checks that an imported macro can call the other macros of
+// its own template, exported or not (issue #63).
+func (s *p2Integration) TestImportedMacroCallsSiblings(c *C) {
+	stdOut := new(bytes.Buffer)
+	exit := entrypoint.Entrypoint(entrypoint.LaunchArgs{
+		StdIn:  os.Stdin,
+		StdOut: stdOut,
+		StdErr: os.Stderr,
+		Env:    lo.Must(envutil.FromEnvironment(os.Environ())),
+		Args:   []string{"-t", "tests/macro-import/test.txt"},
+	})
+	c.Assert(exit, Equals, 0)
+	c.Check(stdOut.String(), Equals, "begin\nouttertest begin innertest helper outtertest end\nend\n")
 }
