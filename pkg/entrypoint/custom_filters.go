@@ -26,10 +26,6 @@ func filterWriteFile(in *pongo2.Value, param *pongo2.Value) (*pongo2.Value, erro
 			Sender:    "filter:write_file",
 			OrigError: templating.FilterError{Reason: "Filter input must be of type 'string'."},
 		}
-		//return nil, &pongo2.Error{
-		//	Sender:   "filter:write_file",
-		//	ErrorMsg: "Filter input must be of type 'string'.",
-		//}
 	}
 
 	if !param.IsString() {
@@ -37,22 +33,14 @@ func filterWriteFile(in *pongo2.Value, param *pongo2.Value) (*pongo2.Value, erro
 			Sender:    "filter:write_file",
 			OrigError: templating.FilterError{Reason: "Filter parameter must be of type 'string'."},
 		}
-		//return nil, &pongo2.Error{
-		//	Sender:   "filter:write_file",
-		//	ErrorMsg: "Filter parameter must be of type 'string'.",
-		//}
 	}
 
 	f, err := os.OpenFile(param.String(), os.O_CREATE|os.O_TRUNC|os.O_WRONLY, os.FileMode(fileconsts.OS_ALL_RWX))
 	if err != nil {
 		return nil, &pongo2.Error{
-			Sender:   "filter:write_file",
-			Filename: "Could not open file for output: " + err.Error(),
+			Sender:    "filter:write_file",
+			OrigError: fmt.Errorf("could not open file for output: %w", err),
 		}
-		//return nil, &pongo2.Error{
-		//	Sender:   "filter:write_file",
-		//	ErrorMsg: fmt.Sprintf("Could not open file for output: %s", err.Error()),
-		//}
 	}
 	defer f.Close()
 
@@ -62,10 +50,6 @@ func filterWriteFile(in *pongo2.Value, param *pongo2.Value) (*pongo2.Value, erro
 			Sender:    "filter:write_file",
 			OrigError: fmt.Errorf("could not write file for output: %w", werr),
 		}
-		//return nil, &pongo2.Error{
-		//	Sender:   "filter:write_file",
-		//	ErrorMsg: fmt.Sprintf("Could not write file for output: %s", werr.Error()),
-		//}
 	}
 
 	return in, nil
@@ -79,22 +63,14 @@ func filterMakeDirs(in *pongo2.Value, param *pongo2.Value) (*pongo2.Value, error
 			Sender:    "filter:make_dirs",
 			OrigError: templating.FilterError{Reason: "filter parameter must be of type 'string'."},
 		}
-		//return nil, &pongo2.Error{
-		//	Sender:   "filter:make_dirs",
-		//	ErrorMsg: "Filter parameter must be of type 'string'.",
-		//}
 	}
 
 	err := os.MkdirAll(param.String(), os.FileMode(fileconsts.OS_ALL_RWX))
 	if err != nil {
 		return nil, &pongo2.Error{
 			Sender:    "filter:make_dirs",
-			OrigError: fmt.Errorf("could not create directories: %s %w", in.String(), err),
+			OrigError: fmt.Errorf("could not create directories: %s %w", param.String(), err),
 		}
-		//return nil, &pongo2.Error{
-		//	Sender:   "filter:make_dirs",
-		//	ErrorMsg: fmt.Sprintf("Could not create directories: %s %s", in.String(), err.Error()),
-		//}
 	}
 
 	return in, nil

@@ -122,12 +122,14 @@ to support this mode.
 
 #### `tar` file output mode
 
-This should generally be used with `--directory-mode` as without a filename
-the tar file is unlikely to be useful.
+This is generally used with `--directory-mode`.
 
-In this mode, the `--output-path` parameter specifies the base prefix of files
+In this mode, the `--output` parameter specifies the base prefix of files
 within the emitted `tar` file, and the `--tar` parameter specifies the name
 of a tar file to output. `--tar -` can be used to pipe the TAR file to stdout.
+
+Without `--directory-mode`, `--output` is required and is the name of the single
+file in the `tar` file.
 
 #### Delete substrings in output filenames when `--directory-mode` enabled
 

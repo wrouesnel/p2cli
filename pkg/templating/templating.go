@@ -36,6 +36,19 @@ type FilterSet struct {
 	OutputFileName string
 	Chown          func(name string, uid, gid int) error
 	Chmod          func(name string, mode os.FileMode) error
+	// LookupUser and LookupGroup resolve the names given to SetOwner and SetGroup.
+	LookupUser  func(name string) (*user.User, error)
+	LookupGroup func(name string) (*user.Group, error)
+}
+
+// NewFilterSet returns a FilterSet which acts on the real filesystem and user database.
+func NewFilterSet() *FilterSet {
+	return &FilterSet{
+		Chown:       os.Chown,
+		Chmod:       os.Chmod,
+		LookupUser:  user.Lookup,
+		LookupGroup: user.LookupGroup,
+	}
 }
 
 func (fs *FilterSet) FilterSetOwner(in *pongo2.Value, param *pongo2.Value) (*pongo2.Value, error) {
@@ -48,7 +61,7 @@ func (fs *FilterSet) FilterSetOwner(in *pongo2.Value, param *pongo2.Value) (*pon
 	case in.IsInteger():
 		uid = in.Integer()
 	case in.IsString():
-		userData, err := user.Lookup(in.String())
+		userData, err := fs.LookupUser(in.String())
 		if err != nil {
 			return nil, &pongo2.Error{
 				Sender:    "filter:SetOwner",
@@ -89,18 +102,18 @@ func (fs *FilterSet) FilterSetGroup(in *pongo2.Value, param *pongo2.Value) (*pon
 	case in.IsInteger():
 		gid = in.Integer()
 	case in.IsString():
-		userData, err := user.LookupGroup(in.String())
+		groupData, err := fs.LookupGroup(in.String())
 		if err != nil {
 			return nil, &pongo2.Error{
 				Sender:    "filter:SetGroup",
 				OrigError: err,
 			}
 		}
-		gidraw, err := strconv.ParseInt(userData.Gid, 10, 64)
+		gidraw, err := strconv.ParseInt(groupData.Gid, 10, 64)
 		if err != nil {
 			return nil, &pongo2.Error{
 				Sender:    "filter:SetGroup",
-				OrigError: fmt.Errorf("cannot convert UID value to int: %v %w", userData.Gid, err),
+				OrigError: fmt.Errorf("cannot convert GID value to int: %v %w", groupData.Gid, err),
 			}
 		}
 		gid = int(gidraw)
@@ -111,7 +124,7 @@ func (fs *FilterSet) FilterSetGroup(in *pongo2.Value, param *pongo2.Value) (*pon
 		}
 	}
 
-	if err := os.Chown(fs.OutputFileName, -1, gid); err != nil {
+	if err := fs.Chown(fs.OutputFileName, -1, gid); err != nil {
 		return nil, &pongo2.Error{
 			Sender:    "filter:SetGroup",
 			OrigError: err,
@@ -310,7 +323,7 @@ func (fs *FilterSet) FilterToYAML(in *pongo2.Value, param *pongo2.Value) (*pongo
 	b, err := yaml.Marshal(intf)
 	if err != nil {
 		return nil, &pongo2.Error{
-			Sender:    "filter:ToJson",
+			Sender:    "filter:ToYaml",
 			OrigError: err,
 		}
 	}
@@ -396,7 +409,7 @@ func (fs *FilterSet) FilterBytes(in *pongo2.Value, param *pongo2.Value) (*pongo2
 
 	if !ok {
 		return nil, &pongo2.Error{
-			Sender:    "filter:string",
+			Sender:    "filter:bytes",
 			OrigError: FilterError{Reason: "filter requires a []byte or string input"},
 		}
 	}
@@ -429,20 +442,9 @@ func (fs *FilterSet) FilterToGzip(in *pongo2.Value, param *pongo2.Value) (*pongo
 		}
 	}
 
-	if _, err := wr.Write(b); err != nil {
-		return nil, &pongo2.Error{
-			Sender:    "filter:to_gzip",
-			OrigError: err,
-		}
-	}
-
-	err = wr.Close()
-	if err != nil {
-		return nil, &pongo2.Error{
-			Sender:    "filter:to_gzip",
-			OrigError: err,
-		}
-	}
+	// Writing to a bytes.Buffer cannot fail, so neither can the gzip writer.
+	_, _ = wr.Write(b)
+	_ = wr.Close()
 
 	return pongo2.AsValue(buf.Bytes()), nil
 }
