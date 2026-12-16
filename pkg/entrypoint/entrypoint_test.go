@@ -552,3 +552,18 @@ func (s *p2Integration) TestDirectoryModeIncludeBadPattern(c *C) {
 	})
 	c.Assert(exit, Not(Equals), 0)
 }
+
+func (s *p2Integration) TestDirectoryModeP2Variables(c *C) {
+	testOutputDir := c.MkDir()
+	exit := entrypoint.Entrypoint(entrypoint.LaunchArgs{
+		StdIn:  os.Stdin,
+		StdOut: os.Stdout,
+		StdErr: os.Stderr,
+		Env:    lo.Must(envutil.FromEnvironment(os.Environ())),
+		Args: []string{"--directory-mode", "-t", "tests/directory-mode-p2vars/templates",
+			"-o", testOutputDir},
+	})
+	c.Assert(exit, Equals, 0)
+	c.Check(string(MustReadFile(path.Join(testOutputDir, "sub/vars.txt"))), Equals,
+		"name=vars.txt rel=sub/vars.txt reldir=sub\n")
+}

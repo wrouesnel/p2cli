@@ -492,10 +492,11 @@ func Entrypoint(args LaunchArgs) int {
 				return fmt.Errorf("could not determine relative output dir: %w", err)
 			}
 
-			ctx := make(pongo2.Context)
-			ctx["p2"] = p2cliCtx
-			templateSet := pongo2.NewSet(outputPath, pongo2.DefaultLoader)
-			templateSet.Globals.Update(ctx)
+			if tmpl.TemplateSet != nil {
+				ctx := make(pongo2.Context)
+				ctx["p2"] = p2cliCtx
+				tmpl.TemplateSet.Globals.Update(ctx)
+			}
 
 			templates[outputPath] = tmpl
 			inputMaps[outputPath] = path
