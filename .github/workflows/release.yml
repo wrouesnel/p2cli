@@ -5,9 +5,15 @@ on:
     tags:
       - r*
 
+permissions:
+  contents: read
+
 jobs:
   integration:
     uses: ./.github/workflows/integration.yml
+    permissions:
+      contents: read
+      checks: write
 
   generate-release-matrix:
     runs-on: ubuntu-latest
@@ -15,12 +21,12 @@ jobs:
       release-matrix: ${{ steps.generate-matrix.outputs.release-matrix }}
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Setup Go
-        uses: actions/setup-go@v5
+        uses: actions/setup-go@v7
         with:
-          go-version: "1.25"
+          go-version: "1.26"
 
       - name: Generate Release Matrix
         id: generate-matrix
@@ -37,39 +43,45 @@ jobs:
       max-parallel: 10
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
 
       - name: Fetch tags
-        run: git fetch --prune --unshallow --tags -f
+        run: git fetch --tags -f
 
       - name: Setup Go
-        uses: actions/setup-go@v5
+        uses: actions/setup-go@v7
         with:
-          go-version: "1.25"
+          go-version: "1.26"
 
       - name: Release Build
         run: go run mage.go release ${{ matrix.osarch }}
 
-      - uses: actions/upload-artifact@v4
+      # Artifacts are immutable: each matrix job must upload under its own name.
+      - uses: actions/upload-artifact@v7
         with:
-          name: release
+          name: release-${{ matrix.osarch }}
           path: release/*
+          if-no-files-found: error
 
   release:
     runs-on: ubuntu-latest
     needs:
       - release-build
+    permissions:
+      contents: write
     steps:
       - name: Download artifacts
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
-          name: release
+          pattern: release-*
+          merge-multiple: true
           path: release
 
       - name: Release
-        uses: softprops/action-gh-release@v2
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        uses: softprops/action-gh-release@v3
         with:
+          fail_on_unmatched_files: true
           files: |
             release/*
