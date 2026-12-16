@@ -1,13 +1,19 @@
-# Set update schedule for GitHub Actions
+# Dependabot opens one grouped PR per ecosystem.
 version: 2
 updates:
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
-      # Check for updates to GitHub Actions every weekday
-      interval: "daily"
+      interval: "weekly"
+    groups:
+      github-actions:
+        patterns:
+          - "*"
   - package-ecosystem: "gomod"
     directory: "/"
     schedule:
-      # Check for updates to GitHub Actions every weekday
       interval: "weekly"
+    groups:
+      go-modules:
+        patterns:
+          - "*"

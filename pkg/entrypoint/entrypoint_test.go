@@ -490,3 +490,80 @@ func (s *p2Integration) TestInvalidEnvironmentVariables(c *C) {
 	c.Check(exit, Equals, 0)
 	c.Assert(exit, Equals, 0, Commentf("Exit code with invalid data in environment != 0"))
 }
+
+func (s *p2Integration) TestDirectoryModeInclude(c *C) {
+	const templateDir = "tests/directory-mode-include/templates"
+	dockerfile := MustReadFile(path.Join(templateDir, "docker/Dockerfile"))
+
+	for _, tc := range []struct {
+		name     string
+		patterns []string
+		expected map[string]string
+	}{
+		{
+			name:     "file name glob",
+			patterns: []string{"--directory-mode-include", "*.p2*"},
+			expected: map[string]string{
+				"cloudwatch/cloudwatch_config.json": "{\"name\": \"included\"}\n",
+				"docker/Dockerfile":                 string(dockerfile),
+				"docker/entry.sh":                   "rendered={{ P2_INCLUDE_TEST }}\n",
+			},
+		},
+		{
+			name:     "repeated flag with a path glob",
+			patterns: []string{"--directory-mode-include", "*.p2*", "--directory-mode-include", "docker/*.sh"},
+			expected: map[string]string{
+				"cloudwatch/cloudwatch_config.json": "{\"name\": \"included\"}\n",
+				"docker/Dockerfile":                 string(dockerfile),
+				"docker/entry.sh":                   "rendered=included\n",
+			},
+		},
+	} {
+		testOutputDir := c.MkDir()
+		env := lo.Must(envutil.FromEnvironment(os.Environ()))
+		env["P2_INCLUDE_TEST"] = "included"
+
+		args := append([]string{"--directory-mode", "--directory-mode-filename-substr-del", ".p2",
+			"-t", templateDir, "-o", testOutputDir}, tc.patterns...)
+		exit := entrypoint.Entrypoint(entrypoint.LaunchArgs{
+			StdIn:  os.Stdin,
+			StdOut: os.Stdout,
+			StdErr: os.Stderr,
+			Env:    env,
+			Args:   args,
+		})
+		c.Assert(exit, Equals, 0, Commentf("%s: exit code != 0", tc.name))
+
+		for relPath, content := range tc.expected {
+			c.Check(string(MustReadFile(path.Join(testOutputDir, relPath))), Equals, content,
+				Commentf("%s: %s", tc.name, relPath))
+		}
+	}
+}
+
+func (s *p2Integration) TestDirectoryModeIncludeBadPattern(c *C) {
+	exit := entrypoint.Entrypoint(entrypoint.LaunchArgs{
+		StdIn:  os.Stdin,
+		StdOut: os.Stdout,
+		StdErr: os.Stderr,
+		Env:    lo.Must(envutil.FromEnvironment(os.Environ())),
+		Args: []string{"--directory-mode", "--directory-mode-include", "[", "-t",
+			"tests/directory-mode-include/templates", "-o", c.MkDir()},
+	})
+	c.Assert(exit, Not(Equals), 0)
+}
+
+func (s *p2Integration) TestDirectoryModeP2Variables(c *C) {
+	testOutputDir := c.MkDir()
+	exit := entrypoint.Entrypoint(entrypoint.LaunchArgs{
+		StdIn:  os.Stdin,
+		StdOut: os.Stdout,
+		StdErr: os.Stderr,
+		Env:    lo.Must(envutil.FromEnvironment(os.Environ())),
+		Args: []string{"--directory-mode", "-t", "tests/directory-mode-p2vars/templates",
+			"-o", testOutputDir},
+	})
+	c.Assert(exit, Equals, 0)
+	c.Check(string(MustReadFile(path.Join(testOutputDir, "sub/vars.txt"))), Equals,
+		"name=vars.txt rel=sub/vars.txt reldir=sub\n")
+}

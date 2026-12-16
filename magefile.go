@@ -6,10 +6,15 @@
 package main
 
 import (
+	"archive/tar"
+	"archive/zip"
 	"bufio"
 	"bytes"
+	"compress/gzip"
 	"encoding/json"
 	"fmt"
+	"io"
+	"io/fs"
 	"math/bits"
 	"os"
 	"os/exec"
@@ -23,8 +28,6 @@ import (
 	"time"
 
 	"gopkg.in/yaml.v3"
-
-	archiver "github.com/mholt/archiver"
 
 	"github.com/magefile/mage/mg"
 	"github.com/magefile/mage/sh"
@@ -185,6 +188,7 @@ var platforms []Platform = []Platform{
 	{"linux", "arm", ""},
 	{"linux", "arm64", ""},
 	{"linux", "amd64", ""},
+	{"linux", "riscv64", ""},
 	{"linux", "386", ""},
 	{"darwin", "amd64", ""},
 	{"darwin", "arm64", ""},
@@ -752,7 +756,23 @@ func GithubReleaseMatrix() error {
 		output = append(output, platform.String())
 	}
 	jsonData := must(json.Marshal(output))
-	fmt.Printf("::set-output name=release-matrix::%s\n", string(jsonData))
+	line := fmt.Sprintf("release-matrix=%s\n", string(jsonData))
+
+	// ::set-output is deprecated: write to $GITHUB_OUTPUT when running under Actions.
+	outputFile := os.Getenv("GITHUB_OUTPUT")
+	if outputFile == "" {
+		fmt.Print(line)
+		return nil
+	}
+	f, err := os.OpenFile(outputFile, os.O_APPEND|os.O_CREATE|os.O_WRONLY, os.FileMode(OS_USER_RW|OS_GROUP_R|OS_OTH_R))
+	if err != nil {
+		return errors.Wrap(err, "GithubReleaseMatrix: open GITHUB_OUTPUT")
+	}
+	defer f.Close()
+	if _, err := f.WriteString(line); err != nil {
+		return errors.Wrap(err, "GithubReleaseMatrix: write GITHUB_OUTPUT")
+	}
+	fmt.Print(line)
 	return nil
 }
 
@@ -890,7 +910,7 @@ func doRelease(OSArch string) func() error {
 				}
 				archiveDir := path.Join(binDir, platform.ArchiveDir())
 				fmt.Println("Archiving", archiveName)
-				return archiver.NewZip().Archive([]string{archiveDir}, archiveName)
+				return archiveZip(archiveDir, archiveName)
 			})
 		}
 
@@ -902,11 +922,121 @@ func doRelease(OSArch string) func() error {
 			}
 			archiveDir := path.Join(binDir, platform.ArchiveDir())
 			fmt.Println("Archiving", archiveName)
-			return archiver.NewTarGz().Archive([]string{archiveDir}, archiveName)
+			return archiveTarGz(archiveDir, archiveName)
 		})
 
 		return waitResults(archiveCmds)()
 	}
+}
+
+// walkArchiveDir calls fn for every file and directory under srcDir, with the
+// slash-separated archive name rooted at the base name of srcDir.
+func walkArchiveDir(srcDir string, fn func(name string, path string, info fs.FileInfo) error) error {
+	parent := filepath.Dir(srcDir)
+	return filepath.Walk(srcDir, func(p string, info fs.FileInfo, err error) error {
+		if err != nil {
+			return err
+		}
+		rel, err := filepath.Rel(parent, p)
+		if err != nil {
+			return err
+		}
+		return fn(filepath.ToSlash(rel), p, info)
+	})
+}
+
+// archiveZip writes srcDir, including its top-level directory, to a zip file.
+func archiveZip(srcDir string, archiveName string) (err error) {
+	out, err := os.Create(archiveName)
+	if err != nil {
+		return errors.Wrapf(err, "archiveZip: create %s", archiveName)
+	}
+	defer func() {
+		if cerr := out.Close(); err == nil {
+			err = cerr
+		}
+	}()
+
+	zw := zip.NewWriter(out)
+	defer func() {
+		if cerr := zw.Close(); err == nil {
+			err = cerr
+		}
+	}()
+
+	return walkArchiveDir(srcDir, func(name string, p string, info fs.FileInfo) error {
+		hdr, err := zip.FileInfoHeader(info)
+		if err != nil {
+			return err
+		}
+		hdr.Name = name
+		if info.IsDir() {
+			hdr.Name += "/"
+			_, err = zw.CreateHeader(hdr)
+			return err
+		}
+		hdr.Method = zip.Deflate
+		w, err := zw.CreateHeader(hdr)
+		if err != nil {
+			return err
+		}
+		return copyFileTo(w, p)
+	})
+}
+
+// archiveTarGz writes srcDir, including its top-level directory, to a .tar.gz file.
+func archiveTarGz(srcDir string, archiveName string) (err error) {
+	out, err := os.Create(archiveName)
+	if err != nil {
+		return errors.Wrapf(err, "archiveTarGz: create %s", archiveName)
+	}
+	defer func() {
+		if cerr := out.Close(); err == nil {
+			err = cerr
+		}
+	}()
+
+	gw := gzip.NewWriter(out)
+	defer func() {
+		if cerr := gw.Close(); err == nil {
+			err = cerr
+		}
+	}()
+
+	tw := tar.NewWriter(gw)
+	defer func() {
+		if cerr := tw.Close(); err == nil {
+			err = cerr
+		}
+	}()
+
+	return walkArchiveDir(srcDir, func(name string, p string, info fs.FileInfo) error {
+		hdr, err := tar.FileInfoHeader(info, "")
+		if err != nil {
+			return err
+		}
+		hdr.Name = name
+		if info.IsDir() {
+			hdr.Name += "/"
+		}
+		if err := tw.WriteHeader(hdr); err != nil {
+			return err
+		}
+		if !info.Mode().IsRegular() {
+			return nil
+		}
+		return copyFileTo(tw, p)
+	})
+}
+
+func copyFileTo(w io.Writer, p string) error {
+	f, err := os.Open(p)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	_, err = io.Copy(w, f)
+	return err
 }
 
 // PlatformTargets prints the list of target platforms

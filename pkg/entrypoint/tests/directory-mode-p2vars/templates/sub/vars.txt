@@ -1,0 +1,1 @@
+name={{ p2.OutputName }} rel={{ p2.OutputRelPath }} reldir={{ p2.OutputRelDir }}
