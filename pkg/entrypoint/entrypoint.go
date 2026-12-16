@@ -107,6 +107,8 @@ type Options struct {
 	DirectoryMode     bool   `help:"Treat template path as directory-tree, output path as target directory"`
 	FilenameSubstrDel string `help:"Delete a given substring in the output filename (only applies to --directory-mode)" name:"directory-mode-filename-substr-del"`
 
+	DirectoryInclude []string `help:"Only render files matching this glob (file name, or relative path if it contains '/'); copy other files unchanged. Repeatable. Only applies to --directory-mode." name:"directory-mode-include"`
+
 	InputRootKey string `help:"If specified, the input will be placed under a common subkey rather then in the root context. Use this when the input may contain invalid root context names."`
 
 	Version kong.VersionFlag `help:"Print the version and exit"`
@@ -451,8 +453,19 @@ func Entrypoint(args LaunchArgs) int {
 				return errors.Wrap(err, "DirectoryMode")
 			}
 
-			logger.Debug("Template file", zap.String("template_file", relPath))
-			tmpl := templating.LoadTemplate(path)
+			var tmpl *templating.LoadedTemplate
+			included, err := isTemplateIncluded(relPath, options.DirectoryInclude)
+			if err != nil {
+				logger.Error("Invalid --directory-mode-include pattern", zap.Error(err))
+				return err
+			}
+			if included {
+				logger.Debug("Template file", zap.String("template_file", relPath))
+				tmpl = templating.LoadTemplate(path)
+			} else {
+				logger.Debug("Copying file", zap.String("file", relPath))
+				tmpl = templating.LoadRaw(path)
+			}
 			if tmpl == nil {
 				logger.Error("Error loading template", zap.String("path", path))
 				return errors.New("Error loading template")
@@ -681,6 +694,31 @@ func Entrypoint(args LaunchArgs) int {
 	}
 
 	return 0
+}
+
+// isTemplateIncluded reports whether the file at relPath (relative to the template
+// directory) should be rendered as a template. With no patterns every file is a template.
+// A pattern containing a '/' is matched against the slash-separated relative path,
+// otherwise against the file name.
+func isTemplateIncluded(relPath string, patterns []string) (bool, error) {
+	if len(patterns) == 0 {
+		return true, nil
+	}
+	slashPath := filepath.ToSlash(relPath)
+	for _, pattern := range patterns {
+		target := path.Base(slashPath)
+		if strings.Contains(pattern, "/") {
+			target = slashPath
+		}
+		matched, err := path.Match(pattern, target)
+		if err != nil {
+			return false, fmt.Errorf("pattern %q: %w", pattern, err)
+		}
+		if matched {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 // transformFileName applies modifications specified by the user to the resulting output filename

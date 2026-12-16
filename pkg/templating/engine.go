@@ -21,6 +21,18 @@ func (te *TemplateEngine) ExecuteTemplate(filterSet *FilterSet, tmpl *LoadedTemp
 		return errors.Wrap(err, "ExecuteTemplate")
 	}
 
+	if tmpl.Template == nil {
+		if _, err := outputWriter.Write(tmpl.Raw); err != nil {
+			return errors.Wrap(err, "ExecuteTemplate copy error")
+		}
+		if finalizer != nil {
+			if err := finalizer(); err != nil {
+				return errors.Wrap(err, "ExecuteTemplate finalizer error")
+			}
+		}
+		return nil
+	}
+
 	ctx := make(pongo2.Context)
 	ctx.Update(inputData)
 

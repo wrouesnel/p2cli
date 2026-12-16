@@ -114,6 +114,23 @@ This is useful for cases where your templates have asuffix e.g `.tmpl`,
 example, the output file for a template named `mytemplate.tmpl.json` will 
 become `mytemplate.json`.
 
+#### Render only some files when `--directory-mode` enabled
+
+By default every file in the template directory is rendered as a template. If
+the tree also holds plain files that might contain template-like syntax (a
+`Dockerfile`, a shell script, ...), use `--directory-mode-include <glob>` to
+choose which files are templates. Matching files are rendered; every other file
+is copied to the output unchanged.
+
+A pattern is matched against the file name, or against the path relative to
+the template directory if it contains a `/`. The flag can be repeated. For
+example, to render only files with a `.p2` suffix and strip the suffix:
+
+```
+p2 --directory-mode -t configuration -o output \
+   --directory-mode-include '*.p2*' --directory-mode-filename-substr-del .p2
+```
+
 #### Side-effectful filters
 `p2` allows enabling a suite of non-standard pongo2 filters which have
 side-effects on the system. These filters add a certain amount of
