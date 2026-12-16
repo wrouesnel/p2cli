@@ -715,18 +715,21 @@ func Test() error {
 		}
 	}
 
-	// Run tests
-	//coverProfiles := []string{}
+	// Run tests. -coverpkg counts every package in the module, not just the
+	// one under test, so code exercised through another package's tests
+	// (pkg/templating via pkg/entrypoint) is reported as covered. Coverage
+	// sums the per-package profiles.
+	pkgs := goPkgs()
+	coverPkg := "-coverpkg=" + strings.Join(pkgs, ",")
 	//nolint:perfsprint
-	for _, pkg := range goPkgs() {
+	for _, pkg := range pkgs {
 		coverProfile := path.Join(coverageDir,
 			fmt.Sprintf("%s%s", strings.ReplaceAll(pkg, "/", "-"), ".out"))
-		testErr := sh.Run("go", "test", "-v", "-covermode", "count", fmt.Sprintf("-coverprofile=%s", coverProfile),
-			pkg)
+		testErr := sh.Run("go", "test", "-v", "-covermode", "count", coverPkg,
+			fmt.Sprintf("-coverprofile=%s", coverProfile), pkg)
 		if testErr != nil {
 			return testErr
 		}
-		//coverProfiles = append(coverProfiles, coverProfile)
 	}
 
 	return nil

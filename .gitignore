@@ -3,6 +3,7 @@
 **/tests/*.test
 *.orig
 /cover.out
+/.cover.out
 /cover.*.out
 /.idea
 /.vscode
