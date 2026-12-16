@@ -68,14 +68,13 @@ func (fs *FilterSet) FilterSetOwner(in *pongo2.Value, param *pongo2.Value) (*pon
 				OrigError: err,
 			}
 		}
-		uidraw, err := strconv.ParseInt(userData.Uid, 10, 64)
+		uid, err = strconv.Atoi(userData.Uid)
 		if err != nil {
 			return nil, &pongo2.Error{
 				Sender:    "filter:SetOwner",
 				OrigError: fmt.Errorf("cannot convert UID value to int: %v %w", userData.Uid, err),
 			}
 		}
-		uid = int(uidraw)
 	default:
 		return nil, &pongo2.Error{
 			Sender:    "filter:SetOwner",
@@ -109,14 +108,13 @@ func (fs *FilterSet) FilterSetGroup(in *pongo2.Value, param *pongo2.Value) (*pon
 				OrigError: err,
 			}
 		}
-		gidraw, err := strconv.ParseInt(groupData.Gid, 10, 64)
+		gid, err = strconv.Atoi(groupData.Gid)
 		if err != nil {
 			return nil, &pongo2.Error{
 				Sender:    "filter:SetGroup",
 				OrigError: fmt.Errorf("cannot convert GID value to int: %v %w", groupData.Gid, err),
 			}
 		}
-		gid = int(gidraw)
 	default:
 		return nil, &pongo2.Error{
 			Sender:    "filter:SetGroup",
@@ -268,7 +266,7 @@ func (fs *FilterSet) FilterReplace(in *pongo2.Value, param *pongo2.Value) (*pong
 	} else {
 		// Set notation returns strings
 		countStr := countParam.String()
-		count, err := strconv.ParseInt(countStr, 10, 64)
+		count, err := strconv.Atoi(countStr)
 		if err != nil {
 			return nil, &pongo2.Error{
 				Sender:    "filter:Replace",
@@ -276,7 +274,7 @@ func (fs *FilterSet) FilterReplace(in *pongo2.Value, param *pongo2.Value) (*pong
 			}
 		}
 
-		result = strings.Replace(input, match, replace, int(count))
+		result = strings.Replace(input, match, replace, count)
 	}
 
 	return pongo2.AsValue(result), nil
