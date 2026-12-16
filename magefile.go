@@ -2,7 +2,7 @@
 
 // Self-contained go-project magefile.
 
-//nolint:deadcode,gochecknoglobals,gochecknoinits,wrapcheck,varnamelen,gomnd,forcetypeassert,forbidigo,funlen,gocognit,cyclop,nolintlint
+//nolint:gosec,noctx,deadcode,gochecknoglobals,gochecknoinits,wrapcheck,varnamelen,gomnd,forcetypeassert,forbidigo,funlen,gocognit,cyclop,nolintlint
 package main
 
 import (
@@ -289,7 +289,7 @@ var linterDeadline = func() time.Duration {
 	return time.Minute
 }()
 
-func Log(args ...interface{}) {
+func Log(args ...any) {
 	if mg.Verbose() {
 		fmt.Println(args...)
 	}
@@ -432,7 +432,7 @@ func init() {
 		if err != nil {
 			panic(err)
 		}
-		for _, line := range strings.Split(out, "\n") {
+		for line := range strings.SplitSeq(out, "\n") {
 			if !strings.Contains(line, "/vendor/") {
 				results = append(results, line)
 			}
@@ -473,11 +473,11 @@ func panicOnError(err error) {
 }
 
 // concurrencyLimitedBuild executes a certain number of commands limited by concurrency.
-func concurrencyLimitedBuild(buildCmds ...interface{}) error {
+func concurrencyLimitedBuild(buildCmds ...any) error {
 	resultsCh := make(chan error, len(buildCmds))
 	concurrencyControl := make(chan struct{}, concurrency)
 	for _, buildCmd := range buildCmds {
-		go func(buildCmd interface{}) {
+		go func(buildCmd any) {
 			concurrencyControl <- struct{}{}
 			resultsCh <- buildCmd.(func() error)()
 			<-concurrencyControl
@@ -510,7 +510,7 @@ func Tools() (err error) {
 	}()
 
 	toolBuild := func(toolType string, tools ...[]string) error {
-		toolTargets := []interface{}{}
+		toolTargets := []any{}
 		for _, toolImport := range tools {
 			binName := toolImport[0]
 			localToolImport := toolImport[1]
@@ -537,7 +537,7 @@ func Tools() (err error) {
 
 	// golangci-lint don't want to support if it's not a binary release, so
 	// don't go-install.
-	if berr := toolBuild("static", []string{"", "github.com/golangci/golangci-lint/cmd/golangci-lint@v1.63.4"},
+	if berr := toolBuild("static", []string{"", "github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.16.0"},
 		[]string{"gocovmerge", "github.com/wadey/gocovmerge@latest"}); berr != nil {
 		return berr
 	}
@@ -602,8 +602,8 @@ func listLinters() ([]string, error) {
 			// Done
 			break
 		}
-		linter := strings.Split(line, ":")[0]
-		linter = strings.Split(linter, "(")[0]
+		linter, _, _ := strings.Cut(line, ":")
+		linter, _, _ = strings.Cut(linter, "(")
 		linter = strings.Trim(linter, " \n\t")
 		linters = append(linters, linter)
 	}
@@ -621,7 +621,7 @@ func LintersBisect() error {
 
 	// Annoyingly, we have to override .golangci.yml to allow us to pick linters
 	// one by one.
-	golangCi := make(map[string]interface{})
+	golangCi := make(map[string]any)
 	_ = yaml.Unmarshal(must(os.ReadFile(".golangci.yml")), golangCi)
 	delete(golangCi, "linters")
 	tempConfig, err := os.CreateTemp("", ".golangci.*.yml")
@@ -635,7 +635,7 @@ func LintersBisect() error {
 	for _, linter := range linters {
 		extraArgs := lintArgs("run",
 			fmt.Sprintf("--config=%s", tempConfig.Name()),
-			"--disable-all",
+			"--default=none",
 			fmt.Sprintf("--enable=%s", linter))
 		extraArgs = append(extraArgs, goDirs...)
 		err := sh.RunV("golangci-lint", extraArgs...)
@@ -654,10 +654,18 @@ func LintersBisect() error {
 	return nil
 }
 
-// fmt runs golangci-lint with the formatter options.
+// formattingLinter runs the golangci-lint formatters (gofmt, goimports) and the
+// formatting-related linters (godot, tagalign).
 func formattingLinter(doFixes bool) error {
 	mg.Deps(Tools)
-	args := []string{"run", "--no-config", "--disable-all", "--enable=gofmt", "--enable=goimports", "--enable=godot", "--enable=tagalign"}
+	fmtArgs := []string{"fmt", "--no-config", "--enable=gofmt", "--enable=goimports"}
+	if !doFixes {
+		fmtArgs = append(fmtArgs, "--diff")
+	}
+	if err := sh.RunV("golangci-lint", fmtArgs...); err != nil {
+		return err
+	}
+	args := []string{"run", "--no-config", "--default=none", "--enable=godot", "--enable=tagalign"}
 	if doFixes {
 		args = append(args, "--fix")
 	}
@@ -707,18 +715,21 @@ func Test() error {
 		}
 	}
 
-	// Run tests
-	//coverProfiles := []string{}
+	// Run tests. -coverpkg counts every package in the module, not just the
+	// one under test, so code exercised through another package's tests
+	// (pkg/templating via pkg/entrypoint) is reported as covered. Coverage
+	// sums the per-package profiles.
+	pkgs := goPkgs()
+	coverPkg := "-coverpkg=" + strings.Join(pkgs, ",")
 	//nolint:perfsprint
-	for _, pkg := range goPkgs() {
+	for _, pkg := range pkgs {
 		coverProfile := path.Join(coverageDir,
 			fmt.Sprintf("%s%s", strings.ReplaceAll(pkg, "/", "-"), ".out"))
-		testErr := sh.Run("go", "test", "-v", "-covermode", "count", fmt.Sprintf("-coverprofile=%s", coverProfile),
-			pkg)
+		testErr := sh.Run("go", "test", "-v", "-covermode", "count", coverPkg,
+			fmt.Sprintf("-coverprofile=%s", coverProfile), pkg)
 		if testErr != nil {
 			return testErr
 		}
-		//coverProfiles = append(coverProfiles, coverProfile)
 	}
 
 	return nil

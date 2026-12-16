@@ -12,7 +12,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/flosch/pongo2/v6"
+	"github.com/flosch/pongo2/v8"
 	"github.com/pelletier/go-toml"
 	"gopkg.in/yaml.v2"
 )
@@ -36,11 +36,24 @@ type FilterSet struct {
 	OutputFileName string
 	Chown          func(name string, uid, gid int) error
 	Chmod          func(name string, mode os.FileMode) error
+	// LookupUser and LookupGroup resolve the names given to SetOwner and SetGroup.
+	LookupUser  func(name string) (*user.User, error)
+	LookupGroup func(name string) (*user.Group, error)
 }
 
-func (fs *FilterSet) FilterSetOwner(in *pongo2.Value, param *pongo2.Value) (*pongo2.Value, *pongo2.Error) {
+// NewFilterSet returns a FilterSet which acts on the real filesystem and user database.
+func NewFilterSet() *FilterSet {
+	return &FilterSet{
+		Chown:       os.Chown,
+		Chmod:       os.Chmod,
+		LookupUser:  user.Lookup,
+		LookupGroup: user.LookupGroup,
+	}
+}
+
+func (fs *FilterSet) FilterSetOwner(in *pongo2.Value, param *pongo2.Value) (*pongo2.Value, error) {
 	if fs.OutputFileName == StdOutVal {
-		return nil, nil
+		return pongo2.AsValue(""), nil
 	}
 
 	var uid int
@@ -48,21 +61,20 @@ func (fs *FilterSet) FilterSetOwner(in *pongo2.Value, param *pongo2.Value) (*pon
 	case in.IsInteger():
 		uid = in.Integer()
 	case in.IsString():
-		userData, err := user.Lookup(in.String())
+		userData, err := fs.LookupUser(in.String())
 		if err != nil {
 			return nil, &pongo2.Error{
 				Sender:    "filter:SetOwner",
 				OrigError: err,
 			}
 		}
-		uidraw, err := strconv.ParseInt(userData.Uid, 10, 64)
+		uid, err = strconv.Atoi(userData.Uid)
 		if err != nil {
 			return nil, &pongo2.Error{
 				Sender:    "filter:SetOwner",
 				OrigError: fmt.Errorf("cannot convert UID value to int: %v %w", userData.Uid, err),
 			}
 		}
-		uid = int(uidraw)
 	default:
 		return nil, &pongo2.Error{
 			Sender:    "filter:SetOwner",
@@ -79,9 +91,9 @@ func (fs *FilterSet) FilterSetOwner(in *pongo2.Value, param *pongo2.Value) (*pon
 	return pongo2.AsValue(""), nil
 }
 
-func (fs *FilterSet) FilterSetGroup(in *pongo2.Value, param *pongo2.Value) (*pongo2.Value, *pongo2.Error) {
+func (fs *FilterSet) FilterSetGroup(in *pongo2.Value, param *pongo2.Value) (*pongo2.Value, error) {
 	if fs.OutputFileName == StdOutVal {
-		return nil, nil
+		return pongo2.AsValue(""), nil
 	}
 
 	var gid int
@@ -89,21 +101,20 @@ func (fs *FilterSet) FilterSetGroup(in *pongo2.Value, param *pongo2.Value) (*pon
 	case in.IsInteger():
 		gid = in.Integer()
 	case in.IsString():
-		userData, err := user.LookupGroup(in.String())
+		groupData, err := fs.LookupGroup(in.String())
 		if err != nil {
 			return nil, &pongo2.Error{
 				Sender:    "filter:SetGroup",
 				OrigError: err,
 			}
 		}
-		gidraw, err := strconv.ParseInt(userData.Gid, 10, 64)
+		gid, err = strconv.Atoi(groupData.Gid)
 		if err != nil {
 			return nil, &pongo2.Error{
 				Sender:    "filter:SetGroup",
-				OrigError: fmt.Errorf("cannot convert UID value to int: %v %w", userData.Gid, err),
+				OrigError: fmt.Errorf("cannot convert GID value to int: %v %w", groupData.Gid, err),
 			}
 		}
-		gid = int(gidraw)
 	default:
 		return nil, &pongo2.Error{
 			Sender:    "filter:SetGroup",
@@ -111,7 +122,7 @@ func (fs *FilterSet) FilterSetGroup(in *pongo2.Value, param *pongo2.Value) (*pon
 		}
 	}
 
-	if err := os.Chown(fs.OutputFileName, -1, gid); err != nil {
+	if err := fs.Chown(fs.OutputFileName, -1, gid); err != nil {
 		return nil, &pongo2.Error{
 			Sender:    "filter:SetGroup",
 			OrigError: err,
@@ -120,9 +131,9 @@ func (fs *FilterSet) FilterSetGroup(in *pongo2.Value, param *pongo2.Value) (*pon
 	return pongo2.AsValue(""), nil
 }
 
-func (fs *FilterSet) FilterSetMode(in *pongo2.Value, param *pongo2.Value) (*pongo2.Value, *pongo2.Error) {
+func (fs *FilterSet) FilterSetMode(in *pongo2.Value, param *pongo2.Value) (*pongo2.Value, error) {
 	if fs.OutputFileName == StdOutVal {
-		return nil, nil
+		return pongo2.AsValue(""), nil
 	}
 
 	var mode os.FileMode
@@ -154,7 +165,7 @@ func (fs *FilterSet) FilterSetMode(in *pongo2.Value, param *pongo2.Value) (*pong
 	return pongo2.AsValue(""), nil
 }
 
-func (fs *FilterSet) FilterIndent(in *pongo2.Value, param *pongo2.Value) (*pongo2.Value, *pongo2.Error) {
+func (fs *FilterSet) FilterIndent(in *pongo2.Value, param *pongo2.Value) (*pongo2.Value, error) {
 	if !in.IsString() {
 		return nil, &pongo2.Error{
 			Sender:    "filter:Indent",
@@ -185,7 +196,7 @@ func (fs *FilterSet) FilterIndent(in *pongo2.Value, param *pongo2.Value) (*pongo
 }
 
 //nolint:mnd
-func (fs *FilterSet) FilterReplace(in *pongo2.Value, param *pongo2.Value) (*pongo2.Value, *pongo2.Error) {
+func (fs *FilterSet) FilterReplace(in *pongo2.Value, param *pongo2.Value) (*pongo2.Value, error) {
 	if !in.IsString() {
 		return nil, &pongo2.Error{
 			Sender:    "filter:Replace",
@@ -255,7 +266,7 @@ func (fs *FilterSet) FilterReplace(in *pongo2.Value, param *pongo2.Value) (*pong
 	} else {
 		// Set notation returns strings
 		countStr := countParam.String()
-		count, err := strconv.ParseInt(countStr, 10, 64)
+		count, err := strconv.Atoi(countStr)
 		if err != nil {
 			return nil, &pongo2.Error{
 				Sender:    "filter:Replace",
@@ -263,13 +274,13 @@ func (fs *FilterSet) FilterReplace(in *pongo2.Value, param *pongo2.Value) (*pong
 			}
 		}
 
-		result = strings.Replace(input, match, replace, int(count))
+		result = strings.Replace(input, match, replace, count)
 	}
 
 	return pongo2.AsValue(result), nil
 }
 
-func (fs *FilterSet) FilterToJSON(in *pongo2.Value, param *pongo2.Value) (*pongo2.Value, *pongo2.Error) {
+func (fs *FilterSet) FilterToJSON(in *pongo2.Value, param *pongo2.Value) (*pongo2.Value, error) {
 	intf := in.Interface()
 
 	useIndent := true
@@ -304,20 +315,20 @@ func (fs *FilterSet) FilterToJSON(in *pongo2.Value, param *pongo2.Value) (*pongo
 	return pongo2.AsValue(string(b)), nil
 }
 
-func (fs *FilterSet) FilterToYAML(in *pongo2.Value, param *pongo2.Value) (*pongo2.Value, *pongo2.Error) {
+func (fs *FilterSet) FilterToYAML(in *pongo2.Value, param *pongo2.Value) (*pongo2.Value, error) {
 	intf := in.Interface()
 
 	b, err := yaml.Marshal(intf)
 	if err != nil {
 		return nil, &pongo2.Error{
-			Sender:    "filter:ToJson",
+			Sender:    "filter:ToYaml",
 			OrigError: err,
 		}
 	}
 	return pongo2.AsValue(string(b)), nil
 }
 
-func (fs *FilterSet) FilterToTOML(in *pongo2.Value, param *pongo2.Value) (*pongo2.Value, *pongo2.Error) {
+func (fs *FilterSet) FilterToTOML(in *pongo2.Value, param *pongo2.Value) (*pongo2.Value, error) {
 	intf := in.Interface()
 
 	b, err := toml.Marshal(intf)
@@ -330,7 +341,7 @@ func (fs *FilterSet) FilterToTOML(in *pongo2.Value, param *pongo2.Value) (*pongo
 	return pongo2.AsValue(string(b)), nil
 }
 
-func (fs *FilterSet) FilterToBase64(in *pongo2.Value, param *pongo2.Value) (*pongo2.Value, *pongo2.Error) {
+func (fs *FilterSet) FilterToBase64(in *pongo2.Value, param *pongo2.Value) (*pongo2.Value, error) {
 	if in.IsString() {
 		// encode string
 		return pongo2.AsValue(base64.StdEncoding.EncodeToString([]byte(in.String()))), nil
@@ -349,7 +360,7 @@ func (fs *FilterSet) FilterToBase64(in *pongo2.Value, param *pongo2.Value) (*pon
 	return pongo2.AsValue(base64.StdEncoding.EncodeToString(b)), nil
 }
 
-func (fs *FilterSet) FilterFromBase64(in *pongo2.Value, param *pongo2.Value) (*pongo2.Value, *pongo2.Error) {
+func (fs *FilterSet) FilterFromBase64(in *pongo2.Value, param *pongo2.Value) (*pongo2.Value, error) {
 	if !in.IsString() {
 		return nil, &pongo2.Error{
 			Sender:    "filter:FromBase64",
@@ -369,7 +380,7 @@ func (fs *FilterSet) FilterFromBase64(in *pongo2.Value, param *pongo2.Value) (*p
 	return pongo2.AsValue(output), nil
 }
 
-func (fs *FilterSet) FilterString(in *pongo2.Value, param *pongo2.Value) (*pongo2.Value, *pongo2.Error) {
+func (fs *FilterSet) FilterString(in *pongo2.Value, param *pongo2.Value) (*pongo2.Value, error) {
 	if in.IsString() {
 		return pongo2.AsValue(in.String()), nil
 	}
@@ -386,7 +397,7 @@ func (fs *FilterSet) FilterString(in *pongo2.Value, param *pongo2.Value) (*pongo
 	return pongo2.AsValue(string(byteData)), nil
 }
 
-func (fs *FilterSet) FilterBytes(in *pongo2.Value, param *pongo2.Value) (*pongo2.Value, *pongo2.Error) {
+func (fs *FilterSet) FilterBytes(in *pongo2.Value, param *pongo2.Value) (*pongo2.Value, error) {
 	if in.IsString() {
 		return pongo2.AsValue([]byte(in.String())), nil
 	}
@@ -396,7 +407,7 @@ func (fs *FilterSet) FilterBytes(in *pongo2.Value, param *pongo2.Value) (*pongo2
 
 	if !ok {
 		return nil, &pongo2.Error{
-			Sender:    "filter:string",
+			Sender:    "filter:bytes",
 			OrigError: FilterError{Reason: "filter requires a []byte or string input"},
 		}
 	}
@@ -404,7 +415,7 @@ func (fs *FilterSet) FilterBytes(in *pongo2.Value, param *pongo2.Value) (*pongo2
 	return pongo2.AsValue(b), nil
 }
 
-func (fs *FilterSet) FilterToGzip(in *pongo2.Value, param *pongo2.Value) (*pongo2.Value, *pongo2.Error) {
+func (fs *FilterSet) FilterToGzip(in *pongo2.Value, param *pongo2.Value) (*pongo2.Value, error) {
 	level := 9
 	if param.IsInteger() {
 		level = param.Integer()
@@ -429,25 +440,14 @@ func (fs *FilterSet) FilterToGzip(in *pongo2.Value, param *pongo2.Value) (*pongo
 		}
 	}
 
-	if _, err := wr.Write(b); err != nil {
-		return nil, &pongo2.Error{
-			Sender:    "filter:to_gzip",
-			OrigError: err,
-		}
-	}
-
-	err = wr.Close()
-	if err != nil {
-		return nil, &pongo2.Error{
-			Sender:    "filter:to_gzip",
-			OrigError: err,
-		}
-	}
+	// Writing to a bytes.Buffer cannot fail, so neither can the gzip writer.
+	_, _ = wr.Write(b)
+	_ = wr.Close()
 
 	return pongo2.AsValue(buf.Bytes()), nil
 }
 
-func (fs *FilterSet) FilterFromGzip(in *pongo2.Value, param *pongo2.Value) (*pongo2.Value, *pongo2.Error) {
+func (fs *FilterSet) FilterFromGzip(in *pongo2.Value, param *pongo2.Value) (*pongo2.Value, error) {
 	intf := in.Interface()
 	b, ok := intf.([]byte)
 

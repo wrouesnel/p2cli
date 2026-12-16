@@ -27,3 +27,8 @@ func (s *testSuite) TestFromEnvironmentUsingEnvironment(c *C) {
 	os.Unsetenv("TESTKEY")
 	c.Check(result["TESTKEY"], Equals, "1")
 }
+
+func (s *testSuite) TestFromEnvironmentRejectsEntryWithoutEquals(c *C) {
+	_, err := envutil.FromEnvironment([]string{"TESTKEY"})
+	c.Check(err, ErrorMatches, "Could not find an equals value to split on: TESTKEY")
+}

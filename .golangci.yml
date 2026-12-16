@@ -1,154 +1,129 @@
+version: "2"
 run:
   build-tags:
     - mage
-
 output:
-  formats: junit-xml:.junit/linters.xml,colored-line-number
-
+  formats:
+    text:
+      path: stdout
+    junit-xml:
+      path: .junit/linters.xml
 linters:
-  enable-all: true
+  default: all
   disable:
-    # Doesn't work
-    - promlinter
-    - revive # Revisit in future
-    # Not used
-    - paralleltest
-    - nlreturn
-    - wsl
-    - lll
-    - gofumpt
-    - gci
-    - exhaustruct  # ultimately too noisy for most coding
     - depguard
     - dupword
-    # This one is just infuriating, produces a lot of warnings, and doesn't matter.
+    - exhaustruct
     - godot
-    # These all stopped working suddenly due to a non-existent compilation error.
-    # Retry them regularly.
-#    - stylecheck
-#    - exhaustive
-#    - staticcheck
-#    - gosimple
-#    - govet
-#    - unused
-    - godox # noisy and counterproductive
-    # Deprecated
+    - godox
     - ireturn
-    - exportloopref   # deprecated (since v1.60.2). Replaced by copyloopvar.
-issues:
-  exclude-rules:
-    - path: _test\.go
-      linters:
-        - dupl
-        - funlen
-        - varnamelen
-    - path: magefile.go
-      linters:
-        - unparam
-  exclude:
-    - "ST1023: should omit type .*"
-
+    - lll
+    - nlreturn
+    - paralleltest
+    - promlinter
+    - revive
+    - wsl
+    # v2 renames of the v1 linters disabled above
+    - wsl_v5
+    - exhaustruct_v5
+    # New since golangci-lint v1.63; style-only and noisy for this codebase
+    - goconst
+    - noinlineerr
+    - godoclint
+    - prealloc
+  settings:
+    exhaustruct:
+      exclude:
+        - net\.IPAddr$
+        - promhttp\.HandlerOpts$
+        - x509\.VerifyOptions$
+        - http\.Transport$
+        - http\.Request$
+        - http\.Client$
+        - net\.Dialer$
+        - http\.Server$
+        - tls\.Config$
+    gocritic:
+      disabled-checks:
+        - commentFormatting
+    perfsprint:
+      strconcat: false
+    tagliatelle:
+      case:
+        rules:
+          json: snake
+          xml: snake
+          yaml: snake
+        use-field-name: true
+    varnamelen:
+      max-distance: 5
+      min-name-length: 3
+      check-receiver: false
+      check-return: false
+      check-type-param: false
+      ignore-names:
+        - err
+        - ch
+        - l
+        - k
+        - v
+        - c
+        - ip
+        - f
+        - fn
+        - st
+        - e
+        - in
+        - wr
+        - rd
+        - b
+      ignore-type-assert-ok: false
+      ignore-map-index-ok: false
+      ignore-chan-recv-ok: false
+      ignore-decls:
+        - s string
+        - w http.ResponseWriter
+        - r *http.Request
+    wrapcheck:
+      ignore-sig-regexps:
+        - func \(github\.com/labstack/echo/v4\.Context\)
+  exclusions:
+    generated: lax
+    presets:
+      - comments
+      - common-false-positives
+      - legacy
+      - std-error-handling
+    rules:
+      - linters:
+          - dupl
+          - funlen
+          - varnamelen
+        path: _test\.go
+      - linters:
+          - unparam
+        path: magefile.go
+      - path: (.+)\.go$
+        text: 'ST1023: should omit type .*'
+    paths:
+      - third_party$
+      - builtin$
+      - examples$
 severity:
-  default-severity: error
+  default: error
   rules:
     - linters:
-        - godox
         - funlen
+        - godox
         - nolintlint
       severity: info
-
-linters-settings:
-  varnamelen:
-    # The longest distance, in source lines, that is being considered a "small scope." (defaults to 5)
-    # Variables used in at most this many lines will be ignored.
-    max-distance: 5
-    # The minimum length of a variable's name that is considered "long." (defaults to 3)
-    # Variable names that are at least this long will be ignored.
-    min-name-length: 3
-    # Check method receivers. (defaults to false)
-    check-receiver: false
-    # Check named return values. (defaults to false)
-    check-return: false
-    # Check type parameters. (defaults to false)
-    check-type-param: false
-    # Ignore "ok" variables that hold the bool return value of a type assertion. (defaults to false)
-    ignore-type-assert-ok: false
-    # Ignore "ok" variables that hold the bool return value of a map index. (defaults to false)
-    ignore-map-index-ok: false
-    # Ignore "ok" variables that hold the bool return value of a channel receive. (defaults to false)
-    ignore-chan-recv-ok: false
-    # Optional list of variable names that should be ignored completely. (defaults to empty list)
-    ignore-names:
-      - err
-      - ch # common channel var
-      - l # common log var
-      - k
-      - v
-      - c
-      - ip
-      - f # function
-      - fn
-      - st
-      - e
-      - in
-      - wr
-      - rd
-      - b
-    # Optional list of variable declarations that should be ignored completely. (defaults to empty list)
-    # Entries must be in one of the following forms (see below for examples):
-    # - for variables, parameters, named return values, method receivers, or type parameters:
-    #   <name> <type>  (<type> can also be a pointer/slice/map/chan/...)
-    # - for constants: const <name>
-    ignore-decls:
-      - s string
-      - w http.ResponseWriter
-      - r *http.Request
-
-  tagliatelle:
-    # Check the struck tag name case.
-    case:
-      # Use the struct field name to check the name of the struct tag.
-      # Default: false
-      use-field-name: true
-      rules:
-        # Any struct tag type can be used.
-        # Support string case: `camel`, `pascal`, `kebab`, `snake`, `goCamel`, `goPascal`, `goKebab`, `goSnake`, `upper`, `lower`
-        json: snake
-        yaml: snake
-        xml: snake
-
-  exhaustruct:
-    # List of regular expressions to match struct packages and names.
-    # If this list is empty, all structs are tested.
-    # Default: []
-    include: []
-    # List of regular expressions to exclude struct packages and names from check.
-    # Default: []
-    exclude:
-      - 'net\.IPAddr$'
-      - 'promhttp\.HandlerOpts$'
-      - 'x509\.VerifyOptions$'
-      - 'http\.Transport$'
-      - 'http\.Request$'
-      - 'http\.Client$'
-      - 'net\.Dialer$'
-      - 'http\.Server$'
-      - 'tls\.Config$'
-
-  gocritic:
-    disabled-checks:
-      - commentFormatting
-
-  wrapcheck:
-    ignoreSigRegexps:
-      - func \(github\.com/labstack/echo/v4\.Context\)
-
-  gomnd:
-    ignored-functions:
-      - 'math.*'
-      - 'http.StatusText'
-      - "strconv.Parse.*"
-
-  perfsprint:
-    # String concatenation frequently makes code harder to read.
-    strconcat: false
+formatters:
+  enable:
+    - gofmt
+    - goimports
+  exclusions:
+    generated: lax
+    paths:
+      - third_party$
+      - builtin$
+      - examples$

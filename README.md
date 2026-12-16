@@ -11,10 +11,36 @@ It is inspired (and pretty much a copy of) the j2cli utility for Python, but
 leveraging Golang's static compilation for easier use in Docker and other
 minimal environments.
 
-Note: We are currently updated to https://github.com/flosch/pongo2/commit/c84aecb5fa79a9c0feec284a7bf4f0536c6a6e99
-on the pongo2 main branch. This version notably introduces a new set variable 
-functionality which allows  implementing multi-parameter filters (used for 
-`replace`). Check out the docs over there for more info.
+p2 uses pongo2 v8. See [Upgrading from pongo2 v6](#upgrading-from-pongo2-v6)
+if your templates were written for an earlier p2 release.
+
+## Upgrading from pongo2 v6
+
+Earlier p2 releases used pongo2 v6. pongo2 v8 matches Django more closely,
+and some templates render differently. Input from environment variables (and
+from `.env` files) is always a string, so comparisons are the change most
+likely to affect you. Check for:
+
+| Template | Before | Now | Fix |
+|---|---|---|---|
+| `{% if REPLICAS >= 3 %}` with `REPLICAS=3` | true | **false**: a string compared with a number is always false | `{% if REPLICAS\|integer >= 3 %}` |
+| `{% if PORT > "900" %}` with `PORT=8080` | numeric | lexical (`"8080" < "900"`) | compare `\|integer` values |
+| `{{ PORT\|add:1 }}` with `PORT=8080` | `80801` | `8081` (numeric strings are added as numbers) | use `{{ PORT }}1` to concatenate |
+| `{{ 4.25\|floatformat:1 }}` | `4.2` | `4.3` (rounds half up) | |
+| `{{ VALUE\|urlencode }}` | spaces as `+` | spaces as `%20` | |
+| `{{ NAME\|truncatechars:4 }}` | `h...` | `hel…` | |
+| `{{ A and B }}`, `{{ A or B }}` | `True`/`False` | the value of `A` or `B`, like Python | |
+| `{{ NAME.0 }}` | byte value (`104`) | first character (`h`) | |
+
+`{% if %}` with `and`/`or`, `==` and `!=` comparisons, and string filters
+such as `upper`, `default` and `join` are unchanged. The pongo2 release
+notes list every change:
+[v7.0.0](https://github.com/flosch/pongo2/releases/tag/v7.0.0),
+[v8.0.0](https://github.com/flosch/pongo2/releases/tag/v8.0.0).
+
+Imported macros can now call the other macros of their template (#63), and
+`{% import %}`, `{% include %}` and `{% extends %}` find files next to the
+template when they are not in the working directory.
 
 ## Usage
 p2 defaults to using the local environment variables as a data source.
@@ -96,12 +122,14 @@ to support this mode.
 
 #### `tar` file output mode
 
-This should generally be used with `--directory-mode` as without a filename
-the tar file is unlikely to be useful.
+This is generally used with `--directory-mode`.
 
-In this mode, the `--output-path` parameter specifies the base prefix of files
+In this mode, the `--output` parameter specifies the base prefix of files
 within the emitted `tar` file, and the `--tar` parameter specifies the name
 of a tar file to output. `--tar -` can be used to pipe the TAR file to stdout.
+
+Without `--directory-mode`, `--output` is required and is the name of the single
+file in the `tar` file.
 
 #### Delete substrings in output filenames when `--directory-mode` enabled
 

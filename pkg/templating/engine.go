@@ -1,9 +1,10 @@
 package templating
 
 import (
+	stderrors "errors"
 	"io"
 
-	"github.com/flosch/pongo2/v6"
+	"github.com/flosch/pongo2/v8"
 	"github.com/pkg/errors"
 )
 
@@ -14,6 +15,9 @@ type TemplateEngine struct {
 	PrepareOutput func(inputData pongo2.Context, outputPath string) (io.Writer, func() error, error)
 }
 
+// ExecuteTemplate renders tmpl (or copies it, if it is a raw file) to the writer
+// PrepareOutput returns for outputPath. The finalizer runs even if rendering fails,
+// so the output is always closed.
 func (te *TemplateEngine) ExecuteTemplate(filterSet *FilterSet, tmpl *LoadedTemplate,
 	inputData pongo2.Context, outputPath string) error {
 	outputWriter, finalizer, err := te.PrepareOutput(inputData, outputPath)
@@ -22,33 +26,20 @@ func (te *TemplateEngine) ExecuteTemplate(filterSet *FilterSet, tmpl *LoadedTemp
 	}
 
 	if tmpl.Template == nil {
-		if _, err := outputWriter.Write(tmpl.Raw); err != nil {
-			return errors.Wrap(err, "ExecuteTemplate copy error")
-		}
-		if finalizer != nil {
-			if err := finalizer(); err != nil {
-				return errors.Wrap(err, "ExecuteTemplate finalizer error")
-			}
-		}
-		return nil
-	}
+		_, err = outputWriter.Write(tmpl.Raw)
+		err = errors.Wrap(err, "ExecuteTemplate copy error")
+	} else {
+		ctx := make(pongo2.Context)
+		ctx.Update(inputData)
 
-	ctx := make(pongo2.Context)
-	ctx.Update(inputData)
-
-	// Parallelism risk! This is a really hacky way to implement this functionality,
-	// and creates all sorts of problems if this is ever used concurrently. We need
-	// changes to Pongo2 (ideally per templateset filters) in order to avoid this.
-	filterSet.OutputFileName = outputPath
-	if err := tmpl.Template.ExecuteWriter(ctx, outputWriter); err != nil {
-		return errors.Wrap(err, "ExecuteTemplate template error")
+		// Parallelism risk! The file attribute filters act on whichever file
+		// filterSet names, so templates must not be executed concurrently.
+		filterSet.OutputFileName = outputPath
+		err = errors.Wrap(tmpl.Template.ExecuteWriter(ctx, outputWriter), "ExecuteTemplate template error")
 	}
 
 	if finalizer != nil {
-		if err := finalizer(); err != nil {
-			return errors.Wrap(err, "ExecuteTemplate finalizer error")
-		}
+		err = stderrors.Join(err, errors.Wrap(finalizer(), "ExecuteTemplate finalizer error"))
 	}
-
-	return nil
+	return err
 }
